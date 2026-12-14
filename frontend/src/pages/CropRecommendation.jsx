@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import { recommendCrop } from "../services/api";
 
@@ -9,7 +10,6 @@ function CropRecommendation() {
     temperature: "",
     humidity: "",
     ph: "",
-    rainfall: "",
   });
 
   const [result, setResult] = useState(null);
@@ -29,7 +29,7 @@ function CropRecommendation() {
     setError("");
     setResult(null);
 
-    // Check all fields
+    // Validate visible fields
     const values = Object.values(form);
 
     if (values.some((value) => value === "")) {
@@ -40,7 +40,6 @@ function CropRecommendation() {
     setLoading(true);
 
     try {
-      // Send data to Flask through api.js
       const data = await recommendCrop({
         N: Number(form.N),
         P: Number(form.P),
@@ -48,7 +47,6 @@ function CropRecommendation() {
         temperature: Number(form.temperature),
         humidity: Number(form.humidity),
         ph: Number(form.ph),
-        rainfall: Number(form.rainfall),
       });
 
       setResult(data);
@@ -70,7 +68,6 @@ function CropRecommendation() {
       temperature: "",
       humidity: "",
       ph: "",
-      rainfall: "",
     });
 
     setResult(null);
@@ -80,7 +77,6 @@ function CropRecommendation() {
   return (
     <div className="page-container">
 
-      {/* PAGE HEADER */}
       <div className="page-header">
         <span>🌾 CROP RECOMMENDATION</span>
 
@@ -92,11 +88,8 @@ function CropRecommendation() {
         </p>
       </div>
 
-
-      {/* MAIN CONTENT */}
       <div className="recommendation-layout">
 
-        {/* FORM CARD */}
         <div className="form-card">
 
           <h2>Environmental Conditions</h2>
@@ -105,15 +98,12 @@ function CropRecommendation() {
             Enter the values from your field.
           </p>
 
-
           <form onSubmit={handleSubmit}>
 
             <div className="input-grid">
 
-              {/* Nitrogen */}
               <div className="input-group">
                 <label>Nitrogen (N)</label>
-
                 <input
                   type="number"
                   step="any"
@@ -124,11 +114,8 @@ function CropRecommendation() {
                 />
               </div>
 
-
-              {/* Phosphorus */}
               <div className="input-group">
                 <label>Phosphorus (P)</label>
-
                 <input
                   type="number"
                   step="any"
@@ -139,11 +126,8 @@ function CropRecommendation() {
                 />
               </div>
 
-
-              {/* Potassium */}
               <div className="input-group">
                 <label>Potassium (K)</label>
-
                 <input
                   type="number"
                   step="any"
@@ -154,11 +138,8 @@ function CropRecommendation() {
                 />
               </div>
 
-
-              {/* Temperature */}
               <div className="input-group">
                 <label>Temperature (°C)</label>
-
                 <input
                   type="number"
                   step="any"
@@ -169,11 +150,8 @@ function CropRecommendation() {
                 />
               </div>
 
-
-              {/* Humidity */}
               <div className="input-group">
                 <label>Humidity (%)</label>
-
                 <input
                   type="number"
                   step="any"
@@ -184,11 +162,8 @@ function CropRecommendation() {
                 />
               </div>
 
-
-              {/* pH */}
               <div className="input-group">
                 <label>pH</label>
-
                 <input
                   type="number"
                   step="any"
@@ -199,33 +174,14 @@ function CropRecommendation() {
                 />
               </div>
 
-
-              {/* Rainfall */}
-              <div className="input-group full">
-                <label>Rainfall (mm)</label>
-
-                <input
-                  type="number"
-                  step="any"
-                  name="rainfall"
-                  value={form.rainfall}
-                  onChange={handleChange}
-                  placeholder="Example: 200"
-                />
-              </div>
-
             </div>
 
-
-            {/* ERROR */}
             {error && (
               <div className="error-message">
                 ⚠️ {error}
               </div>
             )}
 
-
-            {/* BUTTONS */}
             <div className="form-buttons">
 
               <button
@@ -237,7 +193,6 @@ function CropRecommendation() {
                   ? "Analyzing..."
                   : "🌱 Get Recommendation"}
               </button>
-
 
               <button
                 type="button"
@@ -253,11 +208,8 @@ function CropRecommendation() {
 
         </div>
 
-
-        {/* RESULT CARD */}
         <div className="result-card">
 
-          {/* EMPTY */}
           {!result && !loading && (
             <div className="empty-result">
 
@@ -275,8 +227,6 @@ function CropRecommendation() {
             </div>
           )}
 
-
-          {/* LOADING */}
           {loading && (
             <div className="empty-result">
 
@@ -292,8 +242,6 @@ function CropRecommendation() {
             </div>
           )}
 
-
-          {/* RESULT */}
           {result && (
             <div className="success-result">
 

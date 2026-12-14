@@ -76,7 +76,7 @@ function Home() {
             <div className="feature-icon">🌾</div>
             <h3>Crop Recommendation</h3>
             <p>
-              Analyze N, P, K, temperature, humidity, pH and rainfall to
+              Analyze N, P, K, temperature, humidity, and pH to
               recommend a suitable crop.
             </p>
             <Link to="/crop-recommendation">

@@ -1,3 +1,4 @@
+
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 
@@ -7,6 +8,9 @@ import torch
 import torch.nn as nn
 import pickle
 import tempfile
+import math
+import pandas as pd
+from PIL import UnidentifiedImageError
 
 from torchvision import models
 from disease_prediction.utils.preprocess import preprocess_image
@@ -22,11 +26,12 @@ CORS(app)
 DEVICE = torch.device("cpu")
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CROP_FEATURES = ("N", "P", "K", "temperature", "humidity", "ph")
 
 
-# ==========================================
-# 2. LOAD RANDOM FOREST MODEL
-# ==========================================
+# ========================================================
+# 2. CROP RECOMMENDATION MODEL
+# ========================================================
 
 MODEL_PATH = os.path.join(
     BASE_DIR,
@@ -38,61 +43,93 @@ MODEL_PATH = os.path.join(
 
 model = joblib.load(MODEL_PATH)
 
+model_feature_names = getattr(model, "feature_names_in_", None)
+if model.n_features_in_ != len(CROP_FEATURES) or (
+    model_feature_names is not None
+    and tuple(model_feature_names) != CROP_FEATURES
+):
+    raise RuntimeError(
+        "The Random Forest model must use exactly these features in order: "
+        + ", ".join(CROP_FEATURES)
+    )
+
 print("Random Forest model loaded successfully!")
+print("Number of crop features:", model.n_features_in_)
+print("Number of crop classes:", len(model.classes_))
 
 
-# ==========================================
-# 3. LOAD MOBILENETV2 MODEL
-# ==========================================
+# ========================================================
+# 3. LOAD EFFICIENTNET-B0 MODEL
+# ========================================================
 
 DISEASE_MODEL_PATH = os.path.join(
     BASE_DIR,
-    "backend",
-    "disease_prediction",
-    "models",
-    "MobileNetV2_Download",
-    "mobilenetv2.pth"
+    "GenAI",
+    "NewEfficientNetB0.model",
+    "efficientnet_b0_best.pth.zip"
 )
 
-CLASS_PATH = os.path.join(
-    BASE_DIR,
-    "backend",
-    "disease_prediction",
-    "models",
-    "MobileNetV2_Download",
-    "class_names.pkl"
-)
+try:
+    disease_checkpoint = torch.load(
+        DISEASE_MODEL_PATH,
+        map_location=DEVICE,
+        weights_only=False
+    )
+except (OSError, RuntimeError, EOFError, pickle.UnpicklingError, ValueError) as e:
+    raise RuntimeError(
+        f"Unable to load EfficientNet-B0 checkpoint: {DISEASE_MODEL_PATH}"
+    ) from e
 
+if not isinstance(disease_checkpoint, dict):
+    raise RuntimeError("EfficientNet-B0 checkpoint must contain a dictionary.")
 
-checkpoint = torch.load(
-    DISEASE_MODEL_PATH,
-    map_location=DEVICE,
-    weights_only=False
-)
+disease_state_dict = disease_checkpoint.get("model_state_dict")
+disease_class_names = disease_checkpoint.get("class_names")
 
-disease_model = models.mobilenet_v2(weights=None)
+if not isinstance(disease_state_dict, dict):
+    raise RuntimeError(
+        "EfficientNet-B0 checkpoint is missing its model_state_dict."
+    )
 
+if (
+    not isinstance(disease_class_names, list)
+    or len(disease_class_names) != 38
+    or any(not isinstance(name, str) or not name for name in disease_class_names)
+    or len(set(disease_class_names)) != 38
+):
+    raise RuntimeError(
+        "EfficientNet-B0 checkpoint must contain 38 unique class names."
+    )
+
+classifier_weight = disease_state_dict.get("classifier.1.weight")
+classifier_bias = disease_state_dict.get("classifier.1.bias")
+if (
+    classifier_weight is None
+    or tuple(classifier_weight.shape) != (38, 1280)
+    or classifier_bias is None
+    or tuple(classifier_bias.shape) != (38,)
+):
+    raise RuntimeError(
+        "EfficientNet-B0 checkpoint classifier does not match 38 output classes."
+    )
+
+disease_model = models.efficientnet_b0(weights=None)
 disease_model.classifier[1] = nn.Linear(
     disease_model.classifier[1].in_features,
-    checkpoint["num_classes"]
+    len(disease_class_names)
 )
 
-disease_model.load_state_dict(
-    checkpoint["model_state_dict"],
-    strict=True
-)
+try:
+    disease_model.load_state_dict(disease_state_dict, strict=True)
+except RuntimeError as e:
+    raise RuntimeError(
+        "EfficientNet-B0 checkpoint weights do not match the model architecture."
+    ) from e
 
 disease_model.to(DEVICE)
 disease_model.eval()
 
-
-# Load trained class names
-
-with open(CLASS_PATH, "rb") as f:
-    disease_class_names = pickle.load(f)
-
-
-print("MobileNetV2 loaded successfully!")
+print("EfficientNet-B0 loaded successfully!")
 print("Number of disease classes:", len(disease_class_names))
 
 
@@ -107,29 +144,46 @@ def crop_recommend():
 
         data = request.get_json()
 
-        N = float(data["N"])
-        P = float(data["P"])
-        K = float(data["K"])
-        temperature = float(data["temperature"])
-        humidity = float(data["humidity"])
-        ph = float(data["ph"])
-        rainfall = float(data["rainfall"])
+        if not isinstance(data, dict):
+            return jsonify({
+                "success": False,
+                "error": "Please provide valid JSON input."
+            }), 400
 
-        features = [[
-            N,
-            P,
-            K,
-            temperature,
-            humidity,
-            ph,
-            rainfall
-        ]]
+        missing_fields = [field for field in CROP_FEATURES if field not in data]
+        if missing_fields:
+            return jsonify({
+                "success": False,
+                "error": f"Missing input field: '{missing_fields[0]}'"
+            }), 400
+
+        unexpected_fields = sorted(set(data) - set(CROP_FEATURES))
+        if unexpected_fields:
+            return jsonify({
+                "success": False,
+                "error": "Unexpected input field(s): "
+                + ", ".join(unexpected_fields)
+            }), 400
+
+        values = [float(data[field]) for field in CROP_FEATURES]
+
+        if not all(math.isfinite(value) for value in values):
+            return jsonify({
+                "success": False,
+                "error": "All input values must be finite numbers."
+            }), 400
+
+        # Prepare input for Random Forest
+
+        features = pd.DataFrame([values], columns=CROP_FEATURES)
+
+        # Predict crop
 
         prediction = model.predict(features)
 
         return jsonify({
             "success": True,
-            "recommended_crop": prediction[0]
+            "recommended_crop": str(prediction[0])
         })
 
     except KeyError as e:
@@ -137,6 +191,13 @@ def crop_recommend():
         return jsonify({
             "success": False,
             "error": f"Missing input field: {str(e)}"
+        }), 400
+
+    except (ValueError, TypeError) as e:
+
+        return jsonify({
+            "success": False,
+            "error": f"Invalid input value: {str(e)}"
         }), 400
 
     except Exception as e:
@@ -201,6 +262,11 @@ def disease_predict():
 
             outputs = disease_model(image_tensor)
 
+            if outputs.ndim != 2 or outputs.shape[1] != len(disease_class_names):
+                raise RuntimeError(
+                    "EfficientNet-B0 returned an unexpected output shape."
+                )
+
             probabilities = torch.softmax(outputs, dim=1)
 
             confidence, predicted_index = torch.max(
@@ -222,7 +288,7 @@ def disease_predict():
 
             "success": True,
 
-            "model": "MobileNetV2",
+            "model": "EfficientNet-B0",
 
             "predicted_disease": predicted_disease,
 
@@ -230,7 +296,14 @@ def disease_predict():
 
         })
 
+    except UnidentifiedImageError:
+        return jsonify({
+            "success": False,
+            "error": "The uploaded file is not a valid image."
+        }), 400
+
     except Exception as e:
+        app.logger.exception("EfficientNet-B0 disease prediction failed")
 
         return jsonify({
             "success": False,

@@ -16,10 +16,19 @@ DATA_PATH = r"ml\crop_recommendation\data\Crop_recommendation.csv"
 # Model
 MODEL_PATH = r"ml\crop_recommendation\models\random_forest.joblib"
 
+FEATURES = [
+    "N",
+    "P",
+    "K",
+    "temperature",
+    "humidity",
+    "ph"
+]
+
 # Load dataset
 df = pd.read_csv(DATA_PATH)
 
-X = df.drop("label", axis=1)
+X = df[FEATURES]
 y = df["label"]
 
 # Same split used during training

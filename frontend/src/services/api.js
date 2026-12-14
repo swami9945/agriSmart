@@ -1,6 +1,7 @@
 const API_BASE_URL = "http://127.0.0.1:5000";
 
 export const recommendCrop = async (data) => {
+  const { N, P, K, temperature, humidity, ph } = data;
   const response = await fetch(
     `${API_BASE_URL}/api/crop-recommend`,
     {
@@ -8,7 +9,7 @@ export const recommendCrop = async (data) => {
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(data),
+      body: JSON.stringify({ N, P, K, temperature, humidity, ph }),
     }
   );
 

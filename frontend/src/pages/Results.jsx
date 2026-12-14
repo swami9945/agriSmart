@@ -11,7 +11,7 @@ import {
 const modelData = [
   { model: "Random Forest", accuracy: 99.55 },
   { model: "SVM", accuracy: 98.41 },
-  { model: "Logistic Regression", accuracy: 98.41 },
+  { model: "XGBoost", accuracy: 98.41 },
   { model: "Decision Tree", accuracy: 97.95 },
   { model: "KNN", accuracy: 97.73 },
 ];
@@ -49,7 +49,7 @@ function Results() {
         <section className="results-summary">
 
           <div className="summary-card">
-            <div className="summary-icon">🏆</div>
+            <div className="summary-icon"></div>
 
             <div>
               <span>Best Model</span>

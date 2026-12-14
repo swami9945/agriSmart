@@ -86,8 +86,7 @@ features = [
     "K",
     "temperature",
     "humidity",
-    "ph",
-    "rainfall"
+    "ph"
 ]
 
 print("\n========== DESCRIPTIVE STATISTICS ==========")

@@ -80,8 +80,7 @@ features = [
     "K",
     "temperature",
     "humidity",
-    "ph",
-    "rainfall"
+    "ph"
 ]
 
 X = df[features]
